@@ -1,0 +1,8 @@
+{
+  "appId": "com.stridelink.app",
+  "appName": "StrideLink",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}
