@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>StrideLink</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    :root {
+      --orange: #FC4C02; --bg: #F3F4F6; --card: #FFFFFF;
+      --text: #111827; --muted: #6B7280; --border: #E5E7EB;
+      --green: #16A34A; --red: #DC2626;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); padding-bottom: 76px; }
+    header {
+      position: sticky; top: 0; z-index: 1000; background: var(--card);
+      border-bottom: 1px solid var(--border); padding: 14px 16px;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    header h1 { font-size: 20px; font-weight: 800; color: var(--orange); }
+    .pill { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: #F3F4F6; color: var(--muted); }
+    .pill.connected { background: #DCFCE7; color: var(--green); }
+    .page { display: none; padding: 14px; max-width: 640px; margin: 0 auto; }
+    .page.active { display: block; }
+    .card { background: var(--card); border-radius: 14px; padding: 16px; margin-bottom: 14px; border: 1px solid var(--border); }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      border: none; border-radius: 10px; padding: 11px 16px; font-size: 14px; font-weight: 600; cursor: pointer;
+    }
+    .btn-primary { background: var(--orange); color: #fff; }
+    .btn-danger { background: var(--red); color: #fff; }
+    .btn-outline { background: #fff; color: var(--text); border: 1px solid var(--border); }
+    .btn-sm { padding: 7px 11px; font-size: 12px; border-radius: 8px; }
+    .btn-block { width: 100%; }
+    .stats-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; text-align: center; }
+    .stat-label { font-size: 11px; color: var(--muted); text-transform: uppercase; }
+    .stat-val { font-size: 18px; font-weight: 700; margin-top: 2px; }
+    #live-map { height: 220px; width: 100%; border-radius: 12px; background: #E5E7EB; margin-bottom: 12px; }
+    .big-distance { font-size: 40px; font-weight: 800; text-align: center; margin: 4px 0; }
+    input { width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; font-size: 14px; margin-bottom: 10px; }
+    .route-svg { width: 100%; height: 110px; background: #F8FAFC; border-radius: 10px; border: 1px solid var(--border); margin: 8px 0; }
+    .chip-row { display: flex; gap: 8px; margin-bottom: 10px; }
+    .chip { flex: 1; padding: 8px; text-align: center; border-radius: 999px; border: 1px solid var(--border); background: #fff; font-size: 13px; font-weight: 600; }
+    .chip.selected { background: var(--orange); color: #fff; border-color: var(--orange); }
+    .row-between { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .muted { color: var(--muted); font-size: 13px; }
+    nav {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 1000; background: var(--card);
+      border-top: 1px solid var(--border); display: grid; grid-template-columns: repeat(3, 1fr); height: 64px;
+    }
+    nav button {
+      background: none; border: none; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 3px; font-size: 11px; font-weight: 600; color: var(--muted);
+    }
+    nav button.active { color: var(--orange); }
+    nav svg { width: 22px; height: 22px; }
+    #toast {
+      position: fixed; bottom: 76px; left: 50%; transform: translateX(-50%);
+      background: #1F2937; color: #fff; padding: 10px 16px; border-radius: 999px;
+      font-size: 13px; display: none; z-index: 2000; max-width: 90%; text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>StrideLink</h1>
+    <span id="header-watch-badge" class="pill">No Watch</span>
+  </header>
+
+  <section id="page-feed" class="page active">
+    <div id="feed-list"></div>
+  </section>
+
+  <section id="page-record" class="page">
+    <div class="card">
+      <div id="live-map"></div>
+      <div id="pre-record-controls">
+        <div class="chip-row" id="sport-chips">
+          <div class="chip selected" data-sport="Run">Run</div>
+          <div class="chip" data-sport="Ride">Ride</div>
+          <div class="chip" data-sport="Walk">Walk</div>
+        </div>
+        <input id="workout-title" type="text" placeholder="Workout title" value="Morning Run" />
+      </div>
+
+      <div class="big-distance"><span id="live-km">0.00</span> <span style="font-size:18px;color:var(--muted)">km</span></div>
+      <div class="stats-row">
+        <div><div class="stat-label">Time</div><div class="stat-val" id="live-time">00:00</div></div>
+        <div><div class="stat-label">Pace</div><div class="stat-val" id="live-pace">--:--</div></div>
+        <div><div class="stat-label">Watch HR</div><div class="stat-val" id="live-hr">-- bpm</div></div>
+      </div>
+
+      <button id="btn-start" class="btn btn-primary btn-block">Start Workout</button>
+      <button id="btn-stop" class="btn btn-danger btn-block" style="display:none;">Finish & Save</button>
+    </div>
+  </section>
+
+  <section id="page-sync" class="page">
+    <div class="card">
+      <div class="row-between" style="margin-bottom:8px;">
+        <h3>boAt & GoBoult Watch (BLE)</h3>
+        <span id="ble-status-pill" class="pill">Disconnected</span>
+      </div>
+      <p class="muted" style="margin-bottom:12px;">
+        Disconnect boAt Crest / GoBoult Fit first if your watch blocks a second connection.
+      </p>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button id="btn-scan-watch" class="btn btn-primary btn-sm">Scan & Pair Watch</button>
+        <button id="btn-disconnect-watch" class="btn btn-outline btn-sm" style="display:none;">Disconnect</button>
+      </div>
+      <div id="watch-telemetry" style="margin-top:12px; display:none;">
+        <div class="stats-row">
+          <div><div class="stat-label">Heart Rate</div><div class="stat-val" id="sync-hr">--</div></div>
+          <div><div class="stat-label">Battery</div><div class="stat-val" id="sync-batt">--</div></div>
+          <div><div class="stat-label">GPS Pts</div><div class="stat-val" id="sync-pts">0</div></div>
+        </div>
+        <p class="muted" id="uart-log" style="word-break:break-all;"></p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row-between" style="margin-bottom:8px;">
+        <h3>Strava API v3</h3>
+        <span id="strava-status-pill" class="pill">Not Connected</span>
+      </div>
+      <input id="strava-client-id" type="text" placeholder="Strava Client ID" />
+      <input id="strava-client-secret" type="password" placeholder="Strava Client Secret" />
+      <div style="display:flex; gap:8px;">
+        <button id="btn-strava-connect" class="btn btn-primary btn-sm">Connect Strava</button>
+        <button id="btn-strava-disconnect" class="btn btn-outline btn-sm" style="display:none;">Disconnect</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-bottom:6px;">GPX Import / Export (Adidas Running & Strava)</h3>
+      <p class="muted" style="margin-bottom:10px;">
+        Export any activity as .GPX to import into Adidas Running or Strava, or import a .GPX file here.
+      </p>
+      <button id="btn-import-gpx" class="btn btn-outline btn-sm">Import .GPX File</button>
+      <input id="gpx-file-input" type="file" accept=".gpx" style="display:none;" />
+    </div>
+  </section>
+
+  <nav>
+    <button id="nav-feed" class="active">
+      <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0h6"/></svg>
+      Feed
+    </button>
+    <button id="nav-record">
+      <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polygon points="10,8 16,12 10,16" fill="currentColor"/></svg>
+      Record
+    </button>
+    <button id="nav-sync">
+      <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+      Watch & Sync
+    </button>
+  </nav>
+
+  <div id="toast"></div>
+  <script src="app.bundle.js" defer></script>
+</body>
+</html>
